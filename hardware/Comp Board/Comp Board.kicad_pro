@@ -60,7 +60,7 @@
           "hatch_smoothing_level": 0,
           "hatch_smoothing_value": 0.1,
           "hatch_thickness": 1.0,
-          "min_clearance": 0.0,
+          "min_clearance": 0.3,
           "min_island_area": 10.0,
           "min_thickness": 0.25,
           "pad_connection": 2,
@@ -665,7 +665,8 @@
     },
     "net_colors": {
       "+1V1": "rgb(212, 148, 8)",
-      "+3.3V": "rgb(0, 237, 231)"
+      "+3.3V": "rgb(0, 237, 231)",
+      "+5V": "rgb(18, 255, 0)"
     },
     "netclass_assignments": null,
     "netclass_patterns": [
@@ -891,7 +892,7 @@
         "uuid": "a77228fc-a23c-4ca5-835c-717dabbc2b27"
       }
     ],
-    "used_designators": "R52",
+    "used_designators": "R52,C73,C101,C106,C109",
     "variants": []
   },
   "sheets": [

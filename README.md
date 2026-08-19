@@ -39,15 +39,15 @@ The 3D core is built on [RasterIX](https://github.com/ToNi3141/RasterIX) (see
 [Credits](#credits)) and extended into a gaming-oriented hybrid GPU that sits next
 to the 2D engine and compositor.
 
-## Where it stands
+## RTL Status
 
-Everything below is validated in simulation and synthesis.
+Everything below is sim and synth validated:
 
-- It fits the LFE5U-85F (caBGA-381) with room to spare: about 34% logic, 72% block
+- Fits the LFE5U-85F (caBGA-381) with room to spare: about 34% logic, 72% block
   RAM, 80% DSP.
-- Both clock domains meet timing. The GPU domain runs at 73.5 MHz against a 66.67
-  target, and the SDRAM domain at 174 MHz against a 133 target. The build is pinned
-  to a deterministic place-and-route seed.
+- The GPU domain runs at 73.5 MHz against a 66.67 target, and the SDRAM domain 
+  at 174 MHz against a 133 target. The build is pinned to a deterministic 
+  place-and-route seed.
 - The full pipeline is pixel-exact in simulation. The frames above are direct
   Verilator renders, including a 2048-triangle stress scene at roughly 100 fps.
 
@@ -72,8 +72,8 @@ nextpnr-ecp5 --85k --package CABGA381 --speed 8 \
 ecppack gpuchip.config gpuchip.bit
 ```
 
-The RTL depends on the RasterIX 3D core, included here as a submodule. Clone with
-submodules so it comes along:
+The RTL depends on the RasterIX 3D core (submodule linked). Clone with
+submodules to include it:
 
 ```sh
 git clone --recursive <repo-url>
@@ -81,7 +81,7 @@ git clone --recursive <repo-url>
 git submodule update --init --recursive
 ```
 
-The full recipe and flashing steps are in [build/README.md](build/README.md).
+The full build and flashing steps are in [build/README.md](build/README.md).
 
 ## Hardware
 
@@ -96,8 +96,9 @@ stereo audio, and tactile controls. Schematics, layout, and 3D renders are under
 
 ## Status
 
-This is a bring-up prototype (v0.1). The design is validated in simulation and
-synthesis. First hardware bring-up and a likely v0.2 respin are the next steps.
+v0.1 is done and two boards are being made, firmware's likely the next step.
+
+Everything in the repo reflects the design as sent for manufacture. All RTL validated, waiting on physical boards.
 
 ## Credits
 

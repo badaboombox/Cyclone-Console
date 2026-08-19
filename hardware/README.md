@@ -35,6 +35,17 @@ KiCad 3D renders of the current board (top, angled, and bottom).
 layer sits between the two ground planes and mainly carries the SDRAM and FMC buses. The board uses
 an ENIG finish for the fine-pitch BGA.
 
+146.1 x 58.4 mm, 1.6 mm thick, through-hole vias throughout with via-in-pad
+under the BGA. Decoupling under the FPGA is a mix of 0201 and 0402: the 0201s go
+hard against the balls where an 0402 will not fit without a compromised
+connection, and 0402s sit alongside wherever there is room. Every 3V3 power ball has a
+capacitor.
+
+## Status
+
+This board has been sent for manufacturing. Two units are in fabrication and
+assembly.
+
 ## Files
 
 `Comp Board/` is the KiCad project: schematics, PCB, and the footprint and
@@ -44,7 +55,7 @@ Exported for quick viewing without KiCad:
 
 - [schematics.pdf](schematics.pdf) - all sheets.
 - [board_layout.pdf](board_layout.pdf) - all six copper layers, one per page.
-- [BOM.csv](BOM.csv) - grouped bill of materials (76 line items).
+- [BOM.csv](BOM.csv) - grouped bill of materials (78 items).
 
 ## License
 

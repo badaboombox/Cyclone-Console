@@ -100,8 +100,8 @@ The FPGA side uses open tools only: Yosys, nextpnr-ecp5 and ecppack. The firmwar
 `arm-none-eabi-gcc` and `make`.
 
 ```sh
-git clone --recursive https://github.com/badaboombox/SS-Handheld-Console
-cd SS-Handheld-Console
+git clone --recursive https://github.com/badaboombox/Cyclone-Console
+cd Cyclone-Console
 git -C external/RasterIX apply ../RasterIX.patch
 
 bash build/build.sh      # the bitstream, ~1 hour

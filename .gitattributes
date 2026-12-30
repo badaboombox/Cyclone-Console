@@ -1,0 +1,4 @@
+# These have to keep their line endings on Windows too: bash and git apply reject the converted files.
+*.sh     text eol=lf
+*.patch  -text
+build/*  text eol=lf

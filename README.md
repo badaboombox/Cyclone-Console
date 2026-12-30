@@ -1,118 +1,145 @@
-# SS Handheld Console
+# Cyclone Handheld Console
 
-An open-source handheld game console built around an FPGA graphics engine. It runs
-DS-era style 2D and 3D games at a steady 60 fps.
+*Formerly SS Handheld Console. V1 still has the old name on it.*
 
-SS stands for Single Screen: a single-screen take on the dual-screen handheld era.
+An open-source handheld game console with its own graphics chip design, running on an
+FPGA. It's made for DS-era games: a 2D engine and a textured 3D engine, mixed together on one 480x272 screen at 63 frames per second.
 
-Most open-source consoles are 2D only, or run 3D in software that can't hold a
-frame rate. This one does perspective-correct textured 3D and a GBA-class 2D
-tile/sprite engine together on one FPGA, composited to a 480x272 panel
-at 60 Hz. The whole bitstream builds with an open toolchain (Yosys, nextpnr,
-Project Trellis), so no proprietary EDA is needed.
 
 <p align="center">
-  <img src="sim/proof-of-concept/first_light_480x272.png" width="45%" alt="Textured, lit, fogged 3D from RTL sim">
-  <img src="sim/proof-of-concept/polystress_2048tri.png" width="45%" alt="2048-triangle stress scene at about 100 fps">
-</p>
-<p align="center">
-  <img src="sim/proof-of-concept/gpu_soc_v02_3d.png" width="45%" alt="Full SoC 3D render">
-  <img src="sim/proof-of-concept/ppu_v05_compositor.png" width="45%" alt="Layered 2D with compositor">
+  <img src="images/console_running.jpg" width="90%" alt="Caseless console PCB with its screen folded out above it, showing a captured game frame">
 </p>
 
-> These frames come straight out of the Verilog RTL in simulation. There are more
-> in [sim/proof-of-concept/](sim/proof-of-concept/).
+# UPDATE: VERSION 1 COMPLETE
+Prototype board succeeded, with all main systems working. Screen's folded out in the picture since the FPC was kind of damaged, so
+the D-pad and face buttons are on the other side. It's drawing one captured frame of Sonic Rush over and over at 63 fps (the readout is in the top right corner of the screen).
 
-## What it is
+<table>
+  <tr>
+    <td width="50%"><img src="images/screen_closeup.jpg" alt="Close-up of original image of console's screen with the same frame"></td>
+    <td width="50%"><img src="images/widescreen_frame.png" alt="Another frame drawn by this console's GPU in simulation"></td>
+  </tr>
+  <tr>
+    <td>The same frame from before. The screen's cable is damaged and drops color bits so the sky has harder "steps" than it should.</td>
+    <td>Another frame but generated from simulating the Verilog, and it runs on the board at 63 fps too.</td>
+  </tr>
+  <tr>
+    <td><img src="images/panel_texture_test.jpg" alt="Photo of the console's screen showing a textured cube, rotated rings and a water layer"></td>
+    <td><img src="images/cubes_576.png" alt="A wall of 576 shaded cubes"></td>
+  </tr>
+  <tr>
+    <td>Texture test on the console screen in September 2026: textured background with a cube, 24 rotated see-through rings and a water layer. The scene is moving, so some edges are doubled in the picture.</td>
+    <td>Load test: 576 cubes, 6,912 triangles per frame, and it locks 63 fps on the board. This picture comes from simulating the Verilog.</td>
+  </tr>
+</table>
 
-Two chips split the work.
+The 3D engine draws all four scenes. That includes the 2D layers of the game frames, which
+are textured quads in this test. The small readout in the corner is from the 2D engine.
 
-The Lattice ECP5 (LFE5U-85F) runs the graphics engine: a 2D tile and sprite PPU
-(text and affine backgrounds, sprites, a scanline compositor), a perspective-correct
-textured 3D rasterizer, a 32-bit SDRAM subsystem, and RGB panel scanout. All of it
-is custom Verilog.
+> **About the game frames:** they were captured from my own cartridge dump of the game and
+> are here only to show what the hardware can draw.
+> This repository contains no game files, ROMs or assets. Sonic Rush and its
+> characters belong to SEGA. This project isn't affiliated with or endorsed by SEGA or
+> Nintendo. No Nintendo BIOS data is in any of the firmware either.
 
-The STM32H723 runs game logic, audio, input, and 3D geometry, streaming
-screen-space work to the FPGA over a parallel bus.
+## How it works
 
-The 3D core is built on [RasterIX](https://github.com/ToNi3141/RasterIX) (see
-[Credits](#credits)) and extended into a gaming-oriented hybrid GPU that sits next
-to the 2D engine and compositor.
+This console utilizes a dual-chip system:
 
-## RTL Status
+The Lattice ECP5 FPGA (LFE5U-85F) is the graphics processing unit:
 
-Everything below is sim and synth validated:
+- 2D: four background layers, 256 sprites, windows, blending, and per-line scrolling.
+- 3D: vertex transform, clipping, perspective-correct textures, edge marking, and
+  anti-aliasing. It renders 320x192 and is scaled up to the panel.
+- 32-bit SDRAM for textures, models and frames, and the output to the screen.
 
-- Fits the LFE5U-85F (caBGA-381) with room to spare: about 34% logic, 72% block
-  RAM, 80% DSP.
-- The GPU domain runs at 73.5 MHz against a 66.67 target, and the SDRAM domain 
-  at 174 MHz against a 133 target. The build is pinned to a deterministic 
-  place-and-route seed.
-- The full pipeline is pixel-exact in simulation. The frames above are direct
-  Verilator renders, including a 2048-triangle stress scene at roughly 100 fps.
+The STM32H723 MCU does everything else: game logic, sound, buttons,
+storage and power. It sends draw commands to the FPGA over a parallel FMC bus. Models sit in
+the FPGA's memory, so moving one only requires a single matrix on the CPU's part.
 
-## Repository layout
-
-| Path | Contents |
-|------|----------|
-| [rtl/](rtl/) | All the Verilog: 2D PPU, 3D integration, SDRAM controller and clock crossing, FMC bridge, scanout, clocking, board top. |
-| [hardware/](hardware/) | KiCad project for the 6-layer board: ECP5, STM32H723, SDRAM, panel, power, audio, controls. |
-| [build/](build/) | Bitstream build notes and the reproduce recipe. |
-| [sim/](sim/) | Verilator testbenches for every RTL block plus a headless 3D harness. Rendered frames are in sim/proof-of-concept/. |
-
-## Building the bitstream
-
-No vendor tools:
-
-```sh
-yosys <synth script>            # produces gpuchip_ecp5.json
-nextpnr-ecp5 --85k --package CABGA381 --speed 8 \
-  --json gpuchip_ecp5.json --lpf rtl/gpu_chip.lpf --seed 4 \
-  --textcfg gpuchip.config
-ecppack gpuchip.config gpuchip.bit
-```
-
-The RTL depends on the RasterIX 3D core (submodule linked). Clone with
-submodules to include it:
-
-```sh
-git clone --recursive <repo-url>
-# or, in an existing clone:
-git submodule update --init --recursive
-```
-
-The full build and flashing steps are in [build/README.md](build/README.md).
-
-## Hardware
-
-<p align="center">
-  <img src="hardware/renders/board_angled.png" width="85%" alt="3D render of the SS Handheld Console mainboard">
-</p>
-
-A 6-layer board in KiCad: the ECP5-85 FPGA and STM32H723 MCU, 32-bit SDRAM, a 4.3
-inch 480x272 RGB panel with a boost-driven backlight, microSD, USB-C charging,
-stereo audio, and tactile controls. Schematics, layout, and 3D renders are under
-[hardware/](hardware/).
+The 3D engine is built on [RasterIX](https://github.com/ToNi3141/RasterIX), with its
+own geometry and polygon units on the frontend (see [Credits](#credits)).
 
 ## Status
 
-v0.1 is done and two boards are being made, firmware's likely the next step.
+V1 Prototype is assembled and stable, and has served its purpose extremely well. Working:
 
-Everything in the repo reflects the design as sent for manufacture. All RTL validated, waiting on physical boards.
+- 2D and 3D together at 63.43 fps, the panel's full refresh rate
+- Stereo sound: 16 channels mixed at 32 kHz
+- SD card, battery gauge, brightness, power button and low-battery shutdown
+
+Not Working:
+- Physically misaligned screen due to miscalculations surrounding the screen's FPC
+- Volume Potentiometer misreadings
+- Non-ideal D-pad and face buttons
+- Short ~4 hour battery life in the best case
+- SD card slot flipped
+- All physical issues are listed in
+  [hardware/README.md](hardware/README.md), with a second revision being planned.
+
+FPGA is almost full: 90% logic use, 89% of block RAM and 67% of
+multipliers. Despite that, timing's still got a ton of headroom:
+
+| Clock | Runs at | This build passes timing at |
+|-------|---------|-----------------------------|
+| GPU | 66.67 MHz | 82 MHz |
+| SDRAM | 133.33 MHz | 158 MHz |
+
+## The Board
+
+<p align="center">
+  <img src="hardware/renders/board_angled.png" width="85%" alt="3D render of the Cyclone Console mainboard">
+</p>
+
+A 6-layer PCB designed in KiCad with the FPGA, MCU, SDRAM, a 4.3 inch panel, microSD, USB-C charging, stereo speakers and the controls. The schematics,
+layout, parts list and known mistakes are in [hardware/](hardware/).
+
+## Building
+
+The FPGA side uses open tools only: Yosys, nextpnr-ecp5 and ecppack. The firmware needs
+`arm-none-eabi-gcc` and `make`.
+
+```sh
+git clone --recursive https://github.com/badaboombox/SS-Handheld-Console
+cd SS-Handheld-Console
+git -C external/RasterIX apply ../RasterIX.patch
+
+bash build/build.sh      # the bitstream, ~1 hour
+make -C firmware         # the firmware
+```
+
+Flashing and details: [build/README.md](build/README.md) and
+[firmware/README.md](firmware/README.md).
+
+## Repository Items
+
+| Path | Contents |
+|------|----------|
+| [rtl/](rtl/) | Verilog: 2D engine, 3D geometry and polygon units, SDRAM controller, bus link, screen output. |
+| [firmware/](firmware/) | MCU side: board drivers, sound mixer, OpenGL driver, demo. |
+| [hardware/](hardware/) | The KiCad project. |
+| [build/](build/) | The bitstream build script. |
+| [external/](external/) | RasterIX as a submodule, and this project's changes to it as one patch. |
+| [images/](images/) | Repository pictures. |
+
+## AI DISCLAIMER
+
+AI was used to assist in writing READMEs and writing testbenches and mutant cases for RTL (not included here). For the most part, it was checking my work and was mainly responsible for various bug fixes, monitoring vendor patches, and documentation. Most comments you will see within firmware and RTL are in fact written by AI. I've double checked them for accuracy, so they **should** be accurate. The system architecture and numerous other frameworks were designed by me.
 
 ## Credits
 
 The 3D rasterizer is built on [RasterIX](https://github.com/ToNi3141/RasterIX) by
-ToNi3141, an open-source fixed-function OpenGL-ES rasterizer (GPL-3.0). This
-project extends it into a hybrid 2D and 3D console GPU. Big thanks to that work.
+ToNi3141, an open-source OpenGL ES style rasterizer (GPL-3.0). Huge thanks to ToNi3141, since the existence of this is what made this project possible.
+
+The polygon rules follow the software renderer of
+[melonDS](https://github.com/melonDS-emu/melonDS) (GPL-3.0-or-later), and most of what is known about DS hardware comes from
+[GBATEK](https://problemkaputt.de/gbatek.htm).
 
 ## License
 
-The repository is dual-licensed by directory:
+- rtl/, build/, firmware/ and the RasterIX patch: GPL-3.0-or-later. The Verilog builds
+  on RasterIX and the firmware links its driver, so both inherit its terms.
+- hardware/: CERN-OHL-P-2.0, a permissive open-hardware license.
+- The pictures: CC-BY-4.0, except the three that show Sonic Rush, which aren't mine to license.
 
-- rtl/ is GPL-3.0-or-later. The gateware is a derivative of RasterIX (GPL-3.0), so
-  it carries the same copyleft terms.
-- hardware/ is CERN-OHL-P-2.0, a permissive open-hardware license. The board is an
-  independent work.
-
-See [LICENSING.md](LICENSING.md) for the breakdown and the per-file SPDX tags.
+[LICENSING.md](LICENSING.md) explains everything, including third-party code.

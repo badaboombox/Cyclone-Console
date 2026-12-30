@@ -1,8 +1,6 @@
-// SS Handheld 2D PPU - memory read arbiter (v0.6)
-//
-// N requesters -> one word-read port. Fixed priority (port 0 highest),
-// single outstanding transaction, rdata broadcast + rvalid routed to owner.
-// Models the SDRAM arbiter slot the PPU occupies (A11).
+// Cyclone Console - PPU read arbiter
+// N requesters share one read port. Fixed priority (port 0 highest), one transaction at a time,
+// rdata broadcast, rvalid routed to the owner.
 
 module ppu_arbiter #(
     parameter N = 8
@@ -55,8 +53,10 @@ module ppu_arbiter #(
         end
     end
 
-    // grant: accept the picked request when idle
-    assign s_arready = (!busy && pick_valid && !m_arvalid)
+    // Grant when idle, or in the cycle the last beat returns (back-to-back grants).
+    wire last_beat = busy && m_rvalid && (beats_left == 4'd1);
+    wire free      = !busy || last_beat;
+    assign s_arready = (free && pick_valid && !m_arvalid)
                        ? ({{N-1{1'b0}}, 1'b1} << pick) : {N{1'b0}};
 
     assign s_rdata  = m_rdata;
@@ -71,15 +71,6 @@ module ppu_arbiter #(
         end
         else
         begin
-            if (!busy && pick_valid && !m_arvalid)
-            begin
-                owner      <= pick;
-                m_araddr   <= s_araddr[pick*32 +: 32];
-                m_burst    <= s_burst[pick];
-                beats_left <= s_burst[pick] ? 4'd8 : 4'd1;
-                m_arvalid  <= 1'b1;
-                busy       <= 1'b1;
-            end
             if (m_arvalid && m_arready)
             begin
                 m_arvalid <= 1'b0;
@@ -91,6 +82,16 @@ module ppu_arbiter #(
                 begin
                     busy <= 1'b0;
                 end
+            end
+            // a new grant (also in the last beat's cycle) overrides the end of the old transaction above
+            if (free && pick_valid && !m_arvalid)
+            begin
+                owner      <= pick;
+                m_araddr   <= s_araddr[pick*32 +: 32];
+                m_burst    <= s_burst[pick];
+                beats_left <= s_burst[pick] ? 4'd8 : 4'd1;
+                m_arvalid  <= 1'b1;
+                busy       <= 1'b1;
             end
         end
     end

@@ -1,13 +1,12 @@
-// SS Handheld 2D PPU - affine BG scanline renderer (v0.4a)
+// Cyclone Console - affine background scanline renderer
 //
-// Free-angle rotate/scale background. Per output pixel, DDA-accumulated
-// source coords (s10.8) sample a 512x512px wrapping world made of the same
-// 64x64 tilemap / 8x8 4bpp tile format as text layers (flips ignored, like
-// GBA affine BGs). One-entry map-word + tile-word caches absorb most fetches
-// at mild angles/scales, so the shared EBR tile cache fixes it.
-//
+// Rotates and scales a 512x512 px world made of the same maps and tiles as the text layers.
+// Source coordinates step per output pixel (pa..pd s8.8, ox/oy s10.8):
 //   u(x) = ox + pb*line_y + pa*x
-//   v(x) = oy + pd*line_y + pc*x        pa..pd: s8.8, ox/oy: s10.8
+//   v(x) = oy + pd*line_y + pc*x
+//   bpp8     8 bpp tiles; the map entry's flips apply too
+//   ext_pal  8 bpp pixels use palette bank entry[13:12]
+//   nowrap   outside the map is transparent and fetches nothing
 
 module ppu_bg_affine_line #(
     parameter LINE_W = 480
@@ -26,13 +25,18 @@ module ppu_bg_affine_line #(
     input  wire signed [15:0] pd,
     input  wire signed [17:0] ox,       // s10.8 world origin
     input  wire signed [17:0] oy,
+    // ox / oy are this line's origin (from the per-line table): pb*line_y / pd*line_y aren't added.
+    input  wire               line_abs,
 
     input  wire [31:0] map_base,
     input  wire [31:0] tile_base,
+    input  wire        bpp8,         // R1
+    input  wire        ext_pal,      // R1
+    input  wire        nowrap,       // R1
 
-    // palette preload
+    // palette preload ({bank, colour})
     input  wire        pal_wen,
-    input  wire [7:0]  pal_waddr,
+    input  wire [9:0]  pal_waddr,
     input  wire [15:0] pal_wdata,
 
     // memory read port
@@ -49,7 +53,7 @@ module ppu_bg_affine_line #(
     output reg         lb_wen
 );
 
-    reg [15:0] palette [0:255];
+    reg [15:0] palette [0:1023];
     always @(posedge clk)
     begin
         if (pal_wen)
@@ -58,13 +62,15 @@ module ppu_bg_affine_line #(
         end
     end
 
-    // DDA accumulators (s10.8; integer part wraps 0..511)
-    reg signed [17:0] u;
-    reg signed [17:0] v;
+    // DDA accumulators (s11.8; integer part wraps 0..511 unless nowrap)
+    reg signed [19:0] u;
+    reg signed [19:0] v;
     reg [8:0] px;
 
     wire [8:0] wx = u[16:8];  // world x (wraps 512)
     wire [8:0] wy = v[16:8];
+    // Integer u or v outside 0..511.
+    wire       outside = nowrap && ((u[19:17] != 3'd0) || (v[19:17] != 3'd0));
 
     wire [5:0]  tx        = wx[8:3];
     wire [5:0]  ty        = wy[8:3];
@@ -76,7 +82,11 @@ module ppu_bg_affine_line #(
 
     wire [31:0] want_mapw = map_base + {21'd0, map_index[11:1]};
     wire [15:0] entry     = map_index[0] ? mapw[31:16] : mapw[15:0];
-    wire [31:0] want_tilw = tile_base + {19'd0, entry[9:0], wy[2:0]};
+    // An 8 bpp layer honours the map entry's flips.
+    wire [2:0]  fx        = wx[2:0] ^ {3{bpp8 & entry[10]}};
+    wire [2:0]  fy        = wy[2:0] ^ {3{bpp8 & entry[11]}};
+    wire [31:0] want_tilw = bpp8 ? tile_base + {18'd0, entry[9:0], fy, fx[2]}
+                                 : tile_base + {19'd0, entry[9:0], wy[2:0]};
 
     reg [3:0] nibble;
     always @(*)
@@ -92,6 +102,19 @@ module ppu_bg_affine_line #(
             default: nibble = tilw[31:28];
         endcase
     end
+    reg [7:0] byte8;
+    always @(*)
+    begin
+        case (fx[1:0])
+            2'd0: byte8 = tilw[7:0];
+            2'd1: byte8 = tilw[15:8];
+            2'd2: byte8 = tilw[23:16];
+            default: byte8 = tilw[31:24];
+        endcase
+    end
+    wire [9:0] pal_addr = bpp8 ? {(ext_pal ? entry[13:12] : 2'b00), byte8}
+                               : {2'b00, entry[15:12], nibble};
+    wire       pix_opq  = !outside && (bpp8 ? (byte8 != 8'd0) : (nibble != 4'd0));
 
     localparam S_IDLE   = 4'd0;
     localparam S_SETUP  = 4'd1;
@@ -139,16 +162,21 @@ module ppu_bg_affine_line #(
 
                 S_SETUP2:
                 begin
-                    // stage 2: sums (caches persist across lines)
-                    u     <= ox + mU[17:0];
-                    v     <= oy + mV[17:0];
+                    // Stage 2: sums. With line_abs the table's origin is used as is.
+                    u     <= line_abs ? {{2{ox[17]}}, ox} : {{2{ox[17]}}, ox} + mU[19:0];
+                    v     <= line_abs ? {{2{oy[17]}}, oy} : {{2{oy[17]}}, oy} + mV[19:0];
                     px    <= 9'd0;
                     state <= S_CHKMAP;
                 end
 
                 S_CHKMAP:
                 begin
-                    if (mapw_ok && (mapw_addr == want_mapw))
+                    // Outside the map: no fetches.
+                    if (outside)
+                    begin
+                        state <= S_EMIT;
+                    end
+                    else if (mapw_ok && (mapw_addr == want_mapw))
                     begin
                         state <= S_CHKTIL;
                     end
@@ -207,11 +235,11 @@ module ppu_bg_affine_line #(
                 S_EMIT:
                 begin
                     lb_waddr   <= px;
-                    lb_wdata   <= palette[{entry[15:12], nibble}];
-                    lb_wopaque <= (nibble != 4'd0);
+                    lb_wdata   <= palette[pal_addr];
+                    lb_wopaque <= pix_opq;
                     lb_wen     <= 1'b1;
-                    u <= u + {{2{pa[15]}}, pa};
-                    v <= v + {{2{pc[15]}}, pc};
+                    u <= u + {{4{pa[15]}}, pa};
+                    v <= v + {{4{pc[15]}}, pc};
                     if (px == LINE_W[8:0] - 9'd1)
                     begin
                         state <= S_DONE;

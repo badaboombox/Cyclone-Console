@@ -1,47 +1,62 @@
-# Board-top bitstream
+# Bitstream
 
-The ready-to-flash FPGA configuration for the board top (`gpu_chip`), built at a
-pinned place-and-route seed. This is NOT a final build, so you should
-rebuild it after any RTL change. A few things are still unfinished (command
-response readback, NWAIT polarity, and real SDRAM pad timing).
+Builds the FPGA configuration for the board (`rtl/gpu_chip.v`) with open tools only.
 
-The `.bit` and `.svf` binaries are git-ignored and regenerable. This README and the
-verilog itself are tracked.
+| File | Description |
+|------|------------|
+| build.sh | Entire build: synthesis, place and route, checks, packing. |
+| gpuchip.ys | The Yosys script. |
+| place.py, pins.tsv | Fixed positions for the 292 block RAMs and multipliers. |
 
-## Artifacts
+## Building
 
-- `gpuchip.bit` (about 2.3 MB): the SPI-flash image for the W25Q32 config flash,
-  which the ECP5 boots from on power-up.
-- `gpuchip.svf` (about 4.8 MB): a JTAG program file for a direct volatile load
-  during bring-up.
-
-## Provenance
-
-- RTL: `rtl/gpu_chip.v` (the board top, with an ODDR-driven SDRAM clock), the rest
-  of `rtl/`, and the RasterIX submodule.
-- Pinout: `rtl/gpu_chip.lpf` (LFE5U-85F, CABGA381, 117 IO). nextpnr places all 117
-  with no conflicts.
-- Tools: Yosys, nextpnr-ecp5, and ecppack from Project Trellis.
-- The build is pinned to a place-and-route seed because the GPU clock is
-  seed-sensitive. The pinned seed gives clean margin and is deterministic.
-- Post-route timing: GPU clock 73.46 MHz against a 66.67 target, SDRAM clock
-  174.58 MHz against a 133.33 target, so both pass.
-
-## Regenerate
+Needs Yosys, nextpnr-ecp5 and ecppack (Project Trellis). RasterIX has to be checked out and patched first:
 
 ```sh
-yosys gpuchip.ys                 # creates gpuchip_ecp5.json
-nextpnr-ecp5 --85k --package CABGA381 --speed 8 \
-  --json gpuchip_ecp5.json --lpf ../rtl/gpu_chip.lpf --lpf-allow-unconstrained \
-  --seed 4 --textcfg gpuchip.config
-ecppack gpuchip.config gpuchip.bit         # SPI-flash image
-ecppack --svf gpuchip.svf gpuchip.config   # JTAG
+git submodule update --init --recursive
+git -C external/RasterIX apply ../RasterIX.patch
+bash build/build.sh
 ```
 
-## Flashing at bring-up
+`git apply` prints a few warnings about trailing whitespace. They're harmless.
 
-- SPI flash: write `gpuchip.bit` to the W25Q32, for example with
-  `openFPGALoader -c <cable> -f gpuchip.bit`, or through the config-flash header.
-  The ECP5 boots it during power on, with the config straps set to Master SPI.
-- JTAG bench load: `openFPGALoader -c <cable> gpuchip.svf` for a quick volatile
-  load without touching flash.
+This takes about 10 minutes for synthesis and an hour for place and route, and
+leaves `gpuchip_s11.bit` (for the config flash) and `gpuchip_s11.svf` (for JTAG) in
+this directory. Both are git-ignored, and so are the logs in `work/`.
+
+The two steps also run alone: `build.sh synth`, then `build.sh pnr SEED`.
+
+## Timing
+
+The GPU clock needs 66.67 MHz and the SDRAM clock 133.33 MHz. Results of six seeds:
+
+| Seed | GPU clock | SDRAM clock |
+|------|-----------|-------------|
+| 11 (default) | 82.2 MHz | 158.2 MHz |
+| 7 | 80.2 MHz | 166.4 MHz |
+| 13 | 78.9 MHz | 158.2 MHz |
+| 17 | 78.1 MHz | 176.5 MHz |
+| 1 | 78.1 MHz | 185.4 MHz |
+| 5 | 76.5 MHz | 162.3 MHz |
+
+Run more than one seed after an RTL change and take the best. `build.sh` also checks two more things: that the SDRAM registers are in the pins, and that the FMC data pins switch direction fast enough. A seed that fails either is refused.
+
+## Why the positions are fixed
+
+The chip is 90% full. Normally, nextpnr places the block RAMs and multipliers in a way that usually doesn't route. `pins.tsv` contains the positions from a good build.
+
+The table goes by cell name, and the names come from Yosys. If `place.py` stops because names don't match, a different Yosys version (these are from 0.52) or changed
+RTL gave blocks new names. Update those lines in `pins.tsv`.
+
+Tested with Yosys 0.52, nextpnr 0.9 and ecppack 1.4.
+
+## Flashing
+
+- Config flash, loaded at every power-on: `openFPGALoader -c <cable> -f gpuchip_s11.bit`
+- Test load, gone after power-off: `openFPGALoader -c <cable> gpuchip_s11.svf`
+
+ecppack is told to use the chip ID 0x01113043. The FPGA on this board reports itself
+as an LFE5UM-85F and refuses a bitstream made for the plain LFE5U-85F.
+
+The firmware checks the bitstream's interface ID at boot, so flash the two together.
+See [../firmware/README.md](../firmware/README.md).

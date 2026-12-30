@@ -1,19 +1,16 @@
-// SS Handheld - GPU chip top (board / synthesis)
+// Cyclone Console - GPU chip top (board / synthesis)
 //
-// The real top level that maps to ECP5 pins. Wraps gpu_top (SIM_SDRAM=0) and:
-//   - turns the split FMC data (d_i / d_o / d_oe) into a bidirectional bus pad
-//   - turns the split SDRAM dq (i / o / oe) into a bidirectional bus pad
-//   - drops all sim-only dbg_* taps (left unconnected -> optimized away)
-// Clocking: an on-chip PLL (clkgen) derives clk_gpu (66.67 MHz) and clk_sdram
-// (133.33 MHz) from the external 50 MHz reference (clk_ref); dpi_scanout
-// CE-divides clk_gpu for the ~9.52 MHz pixel clock, and clk_sdram is mirrored
-// to the SDRAM CLK pin via ODDRX1F. Reset is held until the PLL locks.
+// Maps gpu_top (SIM_SDRAM=0) to the ECP5 pins:
+//   - bidirectional pads for the FMC and SDRAM data buses
+//   - one PLL (clkgen): 66.67 MHz GPU clock, 133.33 MHz SDRAM clock from 50 MHz
+//   - SDRAM clock forwarded through an ODDRX1F
+// Reset is held until the PLL locks.
 
 module gpu_chip (
     input  wire        clk_ref,      // 50 MHz reference oscillator
     input  wire        rst,
 
-    // FMC (STM32) - data is a real bidirectional bus
+    // FMC (STM32) — data is a real bidirectional bus
     input  wire        fmc_ne,
     input  wire        fmc_nwe,
     input  wire        fmc_noe,
@@ -42,40 +39,57 @@ module gpu_chip (
     inout  wire [31:0] sdram_dq
 );
 
-    // clocks: 50 MHz ref -> PLL -> 66.67 (GPU) + 133.33 (SDRAM)
+    // ---- clocks: 50 MHz ref -> PLL -> 66.67 (GPU) + 133.33 (SDRAM) ----
     wire clk_gpu, clk_sdram, pll_locked;
     clkgen u_clk (
         .clk_ref(clk_ref), .clk_gpu(clk_gpu), .clk_sdram(clk_sdram),
         .pll_locked(pll_locked)
     );
-    wire rst_int = rst || !pll_locked;   // hold reset until the PLL locks
+    // Reset asserts asynchronously and releases synchronously, so every flop leaves reset on
+    // the same clock edge.
+    wire rst_raw = rst || !pll_locked;
 
-    // Forward clk_sdram to the SDRAM CLK pin through an ODDRX1F clock-mirror:
-    // D0=1 / D1=0 toggled on clk_sdram makes Q a clean, PIO-registered copy of
-    // the 133 MHz clock (sharper pad edges than a fabric-routed `assign`).
-    // Board bring-up phase knob: if SDRAM setup/hold needs it, drive this from a
-    // phase-shifted CLKOS2 (CPHASE offset in clkgen) instead of clk_sdram - the
-    // ODDR just mirrors whatever clock it is fed.
+    // Only the clk_gpu domain here. sdram_cdc synchronises the reset for its own domains.
+    reg [1:0] rst_gpu_sync;
+    always @(posedge clk_gpu or posedge rst_raw)
+        if (rst_raw) rst_gpu_sync <= 2'b11;
+        else         rst_gpu_sync <= {rst_gpu_sync[0], 1'b0};
+
+    wire rst_int = rst_gpu_sync[1];
+
+    // Forward clk_sdram to the SDRAM pin through an ODDRX1F. D0/D1 are swapped, so the clock is
+    // inverted: a half-period shift that centres the read data in the capture window.
     ODDRX1F u_sdram_clk (
         .SCLK (clk_sdram),
         .RST  (1'b0),
-        .D0   (1'b1),
-        .D1   (1'b0),
+        .D0   (1'b0),
+        .D1   (1'b1),
         .Q    (sdram_clk)
     );
 
-    // FMC data bus tristate 
+    // ---- FMC data bus tristate ----
     wire [15:0] fmc_d_o;
     wire        fmc_d_oe;
     assign fmc_d = fmc_d_oe ? fmc_d_o : 16'bz;
 
-    // SDRAM dq bus tristate 
+    // SDRAM data pads: one BB per pin, so data and tristate flops pack into the IO cells.
+    // T is active high.
     wire [31:0] sdram_dq_o;
-    wire        sdram_dq_oe;
-    assign sdram_dq = sdram_dq_oe ? sdram_dq_o : 32'bz;
+    wire        sdram_dq_oe;   // simulation's one-bit enable; unused here
+    wire [31:0] sdram_dq_t;
+    wire [31:0] sdram_dq_in;
+    genvar dqi;
+    generate
+        for (dqi = 0; dqi < 32; dqi = dqi + 1)
+        begin : g_sdram_dq
+            BB u_bb (.I(sdram_dq_o[dqi]), .T(sdram_dq_t[dqi]), .O(sdram_dq_in[dqi]), .B(sdram_dq[dqi]));
+        end
+    endgenerate
 
+    // 66.67 MHz / 7 = 9.52 MHz pixel clock = 63.43 Hz refresh. CE_DIV must follow clk_gpu.
     gpu_top #(
-        .SIM_SDRAM(0)
+        .SIM_SDRAM(0),
+        .CE_DIV(7)   // 66.67/7 = 9.52 MHz pclk = 63.43 Hz
     ) core (
         .clk(clk_gpu), .clk_sdram(clk_sdram), .rst(rst_int),
 
@@ -90,7 +104,8 @@ module gpu_chip (
         .sdram_ras_n(sdram_ras_n), .sdram_cas_n(sdram_cas_n),
         .sdram_we_n(sdram_we_n), .sdram_ba(sdram_ba), .sdram_a(sdram_a),
         .sdram_dqm(sdram_dqm),
-        .sdram_dq_o(sdram_dq_o), .sdram_dq_oe(sdram_dq_oe), .sdram_dq_i(sdram_dq),
+        .sdram_dq_o(sdram_dq_o), .sdram_dq_oe(sdram_dq_oe), .sdram_dq_t(sdram_dq_t),
+        .sdram_dq_i(sdram_dq_in),
 
         // sim-only debug taps: unconnected -> synthesis prunes the logic
         .dbg_ppu_line(), .dbg_ppu_outv(), .dbg_frame_done(),

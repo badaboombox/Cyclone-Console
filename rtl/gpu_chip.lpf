@@ -12,7 +12,7 @@ IOBUF  PORT "clk_ref" IO_TYPE=LVCMOS33 PULLMODE=NONE;
 LOCATE COMP "rst" SITE "G2";  # PL47A (left bank6/7)
 IOBUF  PORT "rst" IO_TYPE=LVCMOS33;
 
-# SDRAM (32-bit, 2x W9864) - right edge banks 2/3 
+# SDRAM (32-bit, 2x W9864) - right edge banks 2/3
 LOCATE COMP "sdram_clk" SITE "N20";  # PR83B (right bank2/3)
 IOBUF  PORT "sdram_clk" IO_TYPE=LVCMOS33 DRIVE=4 SLEWRATE=SLOW;
 LOCATE COMP "sdram_cke" SITE "N19";  # PR83A (right bank2/3)
@@ -117,7 +117,7 @@ LOCATE COMP "sdram_dq[26]" SITE "E17";  # PR14B (right bank2/3)
 IOBUF  PORT "sdram_dq[26]" IO_TYPE=LVCMOS33 DRIVE=4 SLEWRATE=SLOW;
 LOCATE COMP "sdram_dq[27]" SITE "D18";  # PR14A (right bank2/3)
 IOBUF  PORT "sdram_dq[27]" IO_TYPE=LVCMOS33 DRIVE=4 SLEWRATE=SLOW;
-LOCATE COMP "sdram_dq[28]" SITE "F16";  # PR11D (right bank2/3)
+LOCATE COMP "sdram_dq[28]" SITE "J17";  # right bank2/3
 IOBUF  PORT "sdram_dq[28]" IO_TYPE=LVCMOS33 DRIVE=4 SLEWRATE=SLOW;
 LOCATE COMP "sdram_dq[29]" SITE "C18";  # PR11A (right bank2/3)
 IOBUF  PORT "sdram_dq[29]" IO_TYPE=LVCMOS33 DRIVE=4 SLEWRATE=SLOW;
@@ -126,7 +126,7 @@ IOBUF  PORT "sdram_dq[30]" IO_TYPE=LVCMOS33 DRIVE=4 SLEWRATE=SLOW;
 LOCATE COMP "sdram_dq[31]" SITE "E16";  # PR11C (right bank2/3)
 IOBUF  PORT "sdram_dq[31]" IO_TYPE=LVCMOS33 DRIVE=4 SLEWRATE=SLOW;
 
-# FMC (STM32) - left edge banks 7/6 
+# FMC (STM32) - left edge banks 7/6
 LOCATE COMP "fmc_ne" SITE "F1";  # PL47B (left bank6/7)
 IOBUF  PORT "fmc_ne" IO_TYPE=LVCMOS33;
 LOCATE COMP "fmc_nwe" SITE "D2";  # PL38C (left bank6/7)
@@ -190,7 +190,7 @@ IOBUF  PORT "fmc_d[14]" IO_TYPE=LVCMOS33;
 LOCATE COMP "fmc_d[15]" SITE "B3";  # PL14D (left bank6/7)
 IOBUF  PORT "fmc_d[15]" IO_TYPE=LVCMOS33;
 
-# RGB panel - top edge banks 0/1 
+# RGB panel - top edge banks 0/1
 LOCATE COMP "pclk" SITE "A6";  # PT4A (top bank0/1)
 IOBUF  PORT "pclk" IO_TYPE=LVCMOS33;
 LOCATE COMP "hsync" SITE "B6";  # PT4B (top bank0/1)

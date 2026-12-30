@@ -1,11 +1,8 @@
-// SS Handheld - DPI/RGB panel scanout timing generator v0.1
+// Cyclone Console - RGB panel timing generator
 //
-// Drives a controller-less 480x272 RGB TFT: PCLK (clock-enable divided from
-// the GPU clock: 66 MHz / 7 = 9.43 MHz -> ~62.7 Hz frame rate with the
-// 525 x 286 totals below), HSYNC/VSYNC (active low), DE, RGB888 (expanded
-// from RGB565). Reads the display line from a line buffer supplied by the
-// SoC top (double-banked against the PPU renderer), pulses line_req to pace
-// rendering and vsync_irq for the CPU frame loop (D24).
+// Drives a 480x272 panel: pixel clock from a clock enable on the GPU clock (66.67 MHz / 7),
+// HSYNC/VSYNC (active low), DE, RGB888 expanded from RGB565. Reads a double-banked line buffer,
+// requests each line from the PPU and signals vsync to the CPU.
 
 module dpi_scanout #(
     parameter H_ACTIVE = 480,
@@ -100,14 +97,11 @@ module dpi_scanout #(
                         && (vc <  V_ACTIVE[8:0] + V_FP[8:0] + V_SW[8:0]));
 
                 de  <= h_active && v_active;
-                rgb <= { lb_rdata[15:11], lb_rdata[15:13],   // R5 -> R8
+                rgb <= { lb_rdata[15:11], lb_rdata[15:13],   // 5 or 6 bits to 8
                          lb_rdata[10:5],  lb_rdata[10:9],    // G6 -> G8
                          lb_rdata[4:0],   lb_rdata[4:2] };   // B5 -> B8
 
-                // pacing pulses at the START of each displayed line: request
-                // line vc+1 while vc scans out -> the renderer gets a full
-                // line period and writes the opposite bank. (Firing at blank
-                // start only left ~blank-time margin: combing artifact.)
+                // Request line vc+1 at the start of line vc, so the renderer gets a full line period.
                 if (hc == 10'd0)
                 begin
                     if (vc < V_ACTIVE[8:0] - 9'd1)

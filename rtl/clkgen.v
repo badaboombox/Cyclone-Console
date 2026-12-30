@@ -1,17 +1,9 @@
-// SS Handheld - clock generation (ECP5 EHXPLLL)
-//
-// One PLL off a 50 MHz reference oscillator makes both board clocks:
-//   CLKOP = 66.67 MHz  -> GPU domain (RasterIX + PPU + FMC bridge + scanout)
-//   CLKOS = 133.33 MHz -> SDRAM domain (2x GPU; async-FIFO crossing at the
-//                         GPU<->SDRAM boundary, per the split-clock plan)
-// Math: fPFD = 50/CLKI_DIV = 50/3 = 16.67 MHz (>=10); fVCO = fCLKOP*CLKOP_DIV
-//       = 66.67*10 = 666.67 MHz (in [400,800]); CLKOP = 50*CLKFB_DIV/CLKI_DIV
-//       = 50*4/3 = 66.67; CLKOS = fVCO/CLKOS_DIV = 666.67/5 = 133.33.
-// The pixel clock is NOT a PLL output: dpi_scanout derives it from CLKOP with
-// a clock-enable divider (66.67/7 ≈ 9.52 MHz), so no extra PLL leg is needed.
-// The SDRAM chip's clock pin wants a phase-shifted copy for pad setup/hold;
-// that is a board-tuning knob on a spare PLL output (CLKOS2 with a CPHASE
-// offset) and is left for layout.
+// Cyclone Console - clock generation (ECP5 EHXPLLL)
+// One PLL from the 50 MHz oscillator:
+//   CLKOP = 66.67 MHz   GPU domain (RasterIX, PPU, FMC bridge, scanout)
+//   CLKOS = 133.33 MHz  SDRAM domain (crossing in sdram_cdc)
+// fVCO = 666.67 MHz. If clk_sdram changes, the sdram_ctrl timings must change with it.
+// The pixel clock is not a PLL output: dpi_scanout divides clk_gpu with a clock enable.
 
 module clkgen (
     input  wire clk_ref,      // 50 MHz oscillator

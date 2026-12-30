@@ -19351,7 +19351,7 @@
 			(uuid "288b7a5d-1658-40c6-ab36-d80d979a7914")
 		)
 		(embedded_fonts no)
-		(model "C:/Users/prnik/Documents/Components/3352T-1-103LF.step"
+		(model "${KIPRJMOD}/3352T-1-103LF.step"
 			(offset
 				(xyz -2.5 3 -1.7)
 			)
@@ -34003,7 +34003,7 @@
 			)
 		)
 	)
-	(footprint "sonic-rush-handheld:logo"
+	(footprint "SS-Handheld:logo"
 		(layer "B.Cu")
 		(uuid "490074f8-bcee-45c7-b789-b52f9f133df6")
 		(at 82.59 101.75 180)

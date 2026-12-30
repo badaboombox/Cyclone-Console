@@ -3,6 +3,9 @@ build/*.bit
 build/*.svf
 *.config
 *.json.gz
+build/work/
+firmware/build*/
+__pycache__/
 
 # Simulation outputs
 obj_dir/

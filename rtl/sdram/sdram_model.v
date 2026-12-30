@@ -1,7 +1,5 @@
-// Behavioral SDR SDRAM model (sim only) - 4M x 32b (2x 16-bit chips lockstep).
-// Decodes ACT/RD/WR/PALL/REF/MRS, CL-latency read pipeline, byte masks.
-// Loose timing (no violation checks) - the controller TB verifies protocol
-// by data correctness; real-chip timing margins come from datasheet math.
+// Cyclone Console - behavioural SDR SDRAM model (simulation only), 4M x 32
+// Decodes ACT/RD/WR/PALL/REF/MRS with CL latency and byte masks. No timing violation checks.
 
 module sdram_model #(
     parameter CL = 3
@@ -80,8 +78,9 @@ module sdram_model #(
             endcase
         end
 
-        if (rd_valid[CL-1])
-            s_dq_o <= mem[rd_addr[CL-1]];
+        // CL-2 matches the read latency of the real chip.
+        if (rd_valid[CL-2])
+            s_dq_o <= mem[rd_addr[CL-2]];
     end
 
 endmodule

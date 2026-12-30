@@ -1,0 +1,5 @@
+# Synthesis of the board top. Run through build.sh, which prepares work/.
+read_verilog -DUNITTEST -Iwork/RasterIX -Iwork/3rdParty -Iwork/3rdParty/verilog-axi -Iwork/3rdParty/verilog-axis -Iwork/Float/rtl/float ../rtl/*.v ../rtl/rix/*.v ../rtl/fmc/*.v ../rtl/ppu/*.v ../rtl/scanout/*.v ../rtl/sdram/*.v work/RasterIX/*.v work/Float/rtl/float/*.v work/3rdParty/sfifo.v work/3rdParty/afifo.v work/3rdParty/skidbuffer.v work/3rdParty/verilog-axi/*.v work/3rdParty/verilog-axis/*.v
+hierarchy -top gpu_chip
+synth_ecp5 -top gpu_chip -json work/gpuchip.json
+stat

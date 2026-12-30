@@ -1,11 +1,3 @@
-Cyclone Console — gateware (rtl/)
-
-SPDX-License-Identifier: GPL-3.0-or-later
-
-The Verilog RTL in this repository (rtl/) is licensed under the GNU General
-Public License, version 3 or (at your option) any later version, because it is a
-derivative work of RasterIX (GPL-3.0).
-
                     GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
 
@@ -680,6 +672,3 @@ may consider it more useful to permit linking proprietary applications with
 the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <https://www.gnu.org/licenses/why-not-lgpl.html>.
-
-The hardware design under hardware/ is licensed separately under
-CERN-OHL-P-2.0 (see hardware/LICENSE). See LICENSING.md for the full breakdown.
